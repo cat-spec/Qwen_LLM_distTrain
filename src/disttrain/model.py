@@ -2,8 +2,8 @@ from transformers import AutoModelForCausalLM
 import torch
 
 def init_model(model_path,args):
-    if args=='bf16':
-        dtype=torch.float16
+    if args.precision=='bf16':
+        dtype=torch.bfloat16
     else:
         dtype=torch.float32
     model=AutoModelForCausalLM.from_pretrained(

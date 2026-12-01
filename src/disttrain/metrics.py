@@ -1,11 +1,18 @@
+"""CSV field definitions and writer creation."""
 import csv
-from pathlib import Path
 
-def metrics(csv_file:Path,args,file):
-    #接受数据写入数据
-    append=('a' if csv_file.exists() and args.resume==1 else 'w')
-    csv_f=csv_file.open(mode=append,newline='')
-    writer=csv.DictWriter(csv_f,fieldnames=file)
-    if append=='w':
+
+TRAIN_FIELDS = (
+    "epoch", "global_step", "loss", "lr", "step_wall_ms", "input_tokens",
+    "valid_tokens", "supervised_tokens", "valid_tokens_per_s",
+)
+
+
+def metrics(path, *, append=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existed = path.exists() and path.stat().st_size > 0
+    file = path.open("a" if append else "w", newline="", encoding="utf-8")
+    writer = csv.DictWriter(file, fieldnames=TRAIN_FIELDS)
+    if not append or not existed:
         writer.writeheader()
-    return writer,csv_f
+    return writer, file

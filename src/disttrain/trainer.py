@@ -1,53 +1,93 @@
-#单gpu
-import torch
+"""The single training step used by training and diagnostics."""
+from contextlib import nullcontext
+from dataclasses import dataclass
 import time
+
+import torch
+from torch.profiler import record_function
+
 from .checkpoint import save_model
 
-def signal_train(args,model,optimizer,scheduler,dataloader,writer,checkpoint_dir,device,resume_epoch:int=0,):
-    best_loss = float('inf')
-    try:
-        for epoch in range(resume_epoch, args.epochs):
-            model.train()
-            total_loss = 0
-            start_event=torch.cuda.Event(enable_timing=True)
-            end_event=torch.cuda.Event(enable_timing=True)
-            start=time.perf_counter()
-            for step, batch in enumerate(dataloader):
-                torch.cuda.reset_peak_memory_stats()
-                torch.cuda.synchronize(device)
-                t0 = time.perf_counter()
-                batch = {k: v.to(device, non_blocking=True) for k, v in batch.items()}
-                optimizer.zero_grad(set_to_none=True)
-                start_event.record()
-                output = model(input_ids=batch['input_ids'],labels=batch['label_ids'],attention_mask=batch['attention_ids'])
-                loss = output.loss
-                total_loss += loss.item()
-                loss.backward()
-                optimizer.step()
-                scheduler.step()
-                end_event.record()
-                torch.cuda.synchronize(device)
-                computer_time=start_event.elapsed_time(end_event)
-                total_token = batch['input_ids'].numel()
-                elapsed_time = time.perf_counter() - t0
-                # 记录训练
-                csv_dist = {
-                    'step': step,
-                    'loss': loss.item(),
-                    'lr': optimizer.param_groups[0]['lr'],
-                    'elapsed_time': f'{round((elapsed_time), 4)}s',
-                    'computer_time':computer_time,
-                    'token_per_s': total_token *1000/ computer_time,
-                    'peak_alloc_GB': torch.cuda.max_memory_allocated() / 1024 ** 3,
-                    'peak_res_GB': torch.cuda.max_memory_reserved() / 1024 ** 3,
-                }
-                if step % 2 == 0:
-                    writer.writerow(csv_dist)
-            avg_loss = total_loss / len(dataloader)
-            print(f'epoch{epoch},avg_loss,{avg_loss},epoch_time{time.perf_counter()-start}')
-            if avg_loss < best_loss:
-                best_loss = avg_loss
-                save_model(model,optimizer,scheduler,checkpoint_dir/'best.pt',epoch)
-    finally:
-        pass
 
+@dataclass
+class StepResult:
+    loss: torch.Tensor
+    input_tokens: int
+    valid_tokens: int
+    supervised_tokens: int
+    lr: float
+    events: dict | None = None
+
+
+def train_step(model, optimizer, scheduler, batch, device, *, timing=False, profiling=False):
+    """Update parameters once. Timing adds CUDA events but never synchronizes here."""
+    if timing and device.type != "cuda":
+        raise ValueError("CUDA event timing requires a CUDA device")
+    input_tokens = batch["input_ids"].numel()
+    valid_tokens = int(batch["attention_ids"].sum())
+    supervised_tokens = int((batch["label_ids"][:, 1:] != -100).sum())
+    events = {}
+
+    def mark(name):
+        if timing:
+            event = torch.cuda.Event(enable_timing=True)
+            event.record()
+            events[name] = event
+
+    def section(name):
+        return record_function(name) if profiling else nullcontext()
+
+    mark("start")
+    with section("train/h2d"):
+        batch = {key: value.to(device, non_blocking=True) for key, value in batch.items()}
+    mark("h2d")
+    optimizer.zero_grad(set_to_none=True)
+    lr = optimizer.param_groups[0]["lr"]
+    mark("forward_start")
+    with section("train/forward"):
+        loss = model(input_ids=batch["input_ids"], attention_mask=batch["attention_ids"],
+                     labels=batch["label_ids"]).loss
+    mark("forward")
+    with section("train/backward"):
+        loss.backward()
+    mark("backward")
+    with section("train/optimizer"):
+        optimizer.step()
+    mark("optimizer")
+    with section("train/scheduler"):
+        scheduler.step()
+    return StepResult(loss.detach(), input_tokens, valid_tokens, supervised_tokens, lr, events or None)
+
+
+def signal_train(args, model, optimizer, scheduler, dataloader, writer, checkpoint_dir, device,
+                 resume_epoch=0, metrics_file=None):
+    """Train full epochs; latest.pt always denotes a completed epoch."""
+    model.train()
+    global_step = resume_epoch * len(dataloader)
+    for epoch in range(resume_epoch, args.epochs):
+        # Reseeding the sampler at epoch boundaries makes resume order reproducible.
+        if hasattr(dataloader.sampler, "generator"):
+            dataloader.sampler.generator.manual_seed(args.seed + epoch)
+        epoch_loss_sum = 0.0
+        epoch_supervised_tokens = 0
+        epoch_start = time.perf_counter()
+        for batch in dataloader:
+            started = time.perf_counter()
+            result = train_step(model, optimizer, scheduler, batch, device)
+            loss = float(result.loss.item())
+            elapsed = time.perf_counter() - started
+            epoch_loss_sum += loss * result.supervised_tokens
+            epoch_supervised_tokens += result.supervised_tokens
+            writer.writerow({
+                "epoch": epoch, "global_step": global_step, "loss": loss, "lr": result.lr,
+                "step_wall_ms": elapsed * 1000, "input_tokens": result.input_tokens,
+                "valid_tokens": result.valid_tokens, "supervised_tokens": result.supervised_tokens,
+                "valid_tokens_per_s": result.valid_tokens / elapsed,
+            })
+            global_step += 1
+        print(f"epoch={epoch} token_weighted_loss="
+              f"{epoch_loss_sum / max(epoch_supervised_tokens, 1):.5f} "
+              f"wall_s={time.perf_counter() - epoch_start:.2f}")
+        if metrics_file is not None:
+            metrics_file.flush()
+        save_model(model, optimizer, scheduler, checkpoint_dir / "latest.pt", epoch)
