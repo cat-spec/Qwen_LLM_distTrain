@@ -109,7 +109,7 @@ def main():
     #数据加载器
     dataloader = DataLoader(dataset,collate_fn=CollatorFn(tokenizer.pad_token_id),batch_size=args.batch_size,shuffle=True,pin_memory=True,prefetch_factor=2,num_workers=2,persistent_workers=True)
     #开启训练
-    optimizer=torch.optim.Adam(model.parameters(),lr=args.lr)
+    optimizer=torch.optim.Adam(model.parameters(),lr=args.lr,fused=True)
     num_epochs = args.epochs
     total_steps = len(dataloader) * num_epochs
     scheduler=get_cosine_schedule_with_warmup(
@@ -127,18 +127,19 @@ def main():
             print(f'开启续训练，开启轮数{resume_epoch},使用模型best.pt')
         # 开启循环训练
         signal_train(args, model, optimizer, scheduler, dataloader, writer, checkpoint_dir, device, resume_epoch)
+        f.close()
         # 保存参数
         save_model(model, optimizer, scheduler, checkpoint_dir / 'last.pt', args.epochs)
     else:
         # benchmark
-        benchmark_dir = output / 'benchmark'
+        benchmark_dir = output / 'benchmark_v1'
         benchmark_dir.mkdir(exist_ok=True, parents=True)
         benchmark_write, benchmarkfile = metrics(benchmark_dir / 'benchmark.csv', args, benchmark_file)
         warmup_steps = 5
         bench_steps = 50
         signal_benchmark(args, model, optimizer, scheduler, dataloader, benchmark_write, benchmark_dir, device,
                          warmup_steps, bench_steps)
-
+        benchmarkfile.close()
 
 if '__main__' == __name__:
     main()
