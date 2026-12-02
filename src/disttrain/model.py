@@ -7,5 +7,5 @@ def init_model(model_path,args):
     else:
         dtype=torch.float32
     model=AutoModelForCausalLM.from_pretrained(
-        model_path,device_map=args.device,torch_dtype=dtype)
+        model_path,torch_dtype=dtype)
     return model
