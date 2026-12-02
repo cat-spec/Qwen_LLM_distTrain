@@ -2,7 +2,7 @@
 from contextlib import nullcontext
 from dataclasses import dataclass
 import time
-
+import logging
 import torch
 from torch.profiler import record_function
 
@@ -59,11 +59,13 @@ def train_step(model, optimizer, scheduler, batch, device, *, timing=False, prof
     return StepResult(loss.detach(), input_tokens, valid_tokens, supervised_tokens, lr, events or None)
 
 
-def signal_train(args, model, optimizer, scheduler, dataloader, writer, checkpoint_dir, device,
+def signal_train(args, model, optimizer, scheduler, dataloader, checkpoint_dir, device,
                  resume_epoch=0, metrics_file=None):
     """Train full epochs; latest.pt always denotes a completed epoch."""
     model.train()
+    logger=logging.getLogger(__name__)
     global_step = resume_epoch * len(dataloader)
+    print('模型训练开始')
     for epoch in range(resume_epoch, args.epochs):
         # Reseeding the sampler at epoch boundaries makes resume order reproducible.
         if hasattr(dataloader.sampler, "generator"):
@@ -78,16 +80,14 @@ def signal_train(args, model, optimizer, scheduler, dataloader, writer, checkpoi
             elapsed = time.perf_counter() - started
             epoch_loss_sum += loss * result.supervised_tokens
             epoch_supervised_tokens += result.supervised_tokens
-            writer.writerow({
-                "epoch": epoch, "global_step": global_step, "loss": loss, "lr": result.lr,
-                "step_wall_ms": elapsed * 1000, "input_tokens": result.input_tokens,
-                "valid_tokens": result.valid_tokens, "supervised_tokens": result.supervised_tokens,
-                "valid_tokens_per_s": result.valid_tokens / elapsed,
-            })
             global_step += 1
-        print(f"epoch={epoch} token_weighted_loss="
-              f"{epoch_loss_sum / max(epoch_supervised_tokens, 1):.5f} "
-              f"wall_s={time.perf_counter() - epoch_start:.2f}")
+        if epoch % args.every_epoch == 0:
+            print(f"epoch={epoch} token_weighted_loss="
+                  f"{epoch_loss_sum / max(epoch_supervised_tokens, 1):.5f} "
+                  f"wall_s={time.perf_counter() - epoch_start:.2f}")
+            logger.info(f"epoch={epoch} token_weighted_loss="
+                  f"{epoch_loss_sum / max(epoch_supervised_tokens, 1):.5f} "
+                  f"wall_s={time.perf_counter() - epoch_start:.2f}")
         if metrics_file is not None:
             metrics_file.flush()
         save_model(model, optimizer, scheduler, checkpoint_dir / "latest.pt", epoch)

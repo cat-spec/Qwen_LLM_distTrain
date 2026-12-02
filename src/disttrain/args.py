@@ -33,6 +33,8 @@ def parse_args(argv=None):
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--precision", choices=("fp32", "bf16"), default="bf16")
+    parser.add_argument('--every-csv',type=int,default=10)
+    parser.add_argument('--every-epoch', type=int, default=5)
     parser.add_argument("--num-workers", type=nonnegative_int, default=2)
     parser.add_argument("--warmup-steps", type=nonnegative_int, default=5)
     parser.add_argument("--benchmark-steps", type=positive_int, default=50)
