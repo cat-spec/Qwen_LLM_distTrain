@@ -7,27 +7,24 @@ print(model_id)
 config = AutoConfig.from_pretrained(model_id/'config.json')
 tokenizer=AutoTokenizer.from_pretrained(model_id)
 
-# model = AutoModelForCausalLM.from_pretrained(model_id, device_map="auto")
+model = AutoModelForCausalLM.from_pretrained(model_id, device_map="auto")
 
 inputs=tokenizer(['who are you','what is it'],return_tensors="pt")
-print(inputs.input_ids)
+for layer in model.model.layers:
+    print(layer.__class__)
 
-from transformers import pipeline
-generator=pipeline(
-    'text-generation',
-    model=str(model_id),
-)
-output = generator(
-    ["Python 是一门",'你是谁'],
-    max_new_tokens=100,
-    do_sample=True,
-    temperature=0.9,
-    top_p=0.9,
-    return_full_text=False,
-)
-for text in output:
-    for t in text:
-        print(t.get("generated_text"))
+
+# output = generator(
+#     ["Python 是一门",'你是谁'],
+#     max_new_tokens=100,
+#     do_sample=True,
+#     temperature=0.9,
+#     top_p=0.9,
+#     return_full_text=False,
+# )
+# for text in output:
+#     for t in text:
+#         print(t.get("generated_text"))
 # outputs = model.generate(
 #     **inputs,
 #     max_new_tokens=100,

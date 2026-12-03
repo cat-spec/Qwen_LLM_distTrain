@@ -2,7 +2,7 @@ from .dataset import Mydataset
 from .collator import CollatorFn
 from .metrics import metrics
 from .trainer import signal_train,train_step
-from .model import init_model,init_dpmodel
+from .model import init_model
 from .checkpoint import save_model
 from .config import Myconfig
 from .benchmark import signal_benchmark

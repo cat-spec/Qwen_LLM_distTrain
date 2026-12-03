@@ -21,7 +21,7 @@ def parse_args(argv=None):
     parser.add_argument("--mode", choices=("train", "benchmark", "profile"), default="profile")
     parser.add_argument("--model-path", default="./src/disttrain/model")
     parser.add_argument("--data-path", default="./src/disttrain/data/Belle_open_source_0.5M.json")
-    parser.add_argument("--output-dir", default="./output/signal")
+    parser.add_argument("--output-dir", default="./output/signal/v1")
     parser.add_argument("--run-name", help="Unique run directory name; required for --resume")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--samples", type=positive_int, default=1000)

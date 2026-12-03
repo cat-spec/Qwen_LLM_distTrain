@@ -17,3 +17,9 @@ def save_model(model, optimizer, scheduler, checkpoint_file, epoch):
         state["cuda_rng_states"] = torch.cuda.get_rng_state_all()
     torch.save(state, temporary)
     os.replace(temporary, checkpoint_file)
+
+#多卡保存，多卡加载
+def save_dp_models(model, optimizer, scheduler, checkpoint_file, epoch,rank):
+    pass
+def load_dp_models(model, optimizer, scheduler, checkpoint_file, epoch,rank):
+    pass

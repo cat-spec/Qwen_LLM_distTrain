@@ -12,8 +12,8 @@ torchrun \
   --nnodes=1 \
   --nproc-per-node=2 \
   dp.py \
-  --mode "benchmark" \
+  --mode "train" \
   --samples 1000 \
-  --batch-size "${BATCH_SIZE:-2}" \
+  --batch-size 2 \
   --lr 3e-4 \
   --output-dir output/dp/v0
