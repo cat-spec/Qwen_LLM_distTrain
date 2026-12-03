@@ -1,10 +1,8 @@
 import os
 from dataclasses import asdict
-from datetime import datetime, timezone
 import json
 import logging
 from pathlib import Path
-import re
 import sys
 
 import torch
@@ -14,14 +12,12 @@ from datasets import load_dataset
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP,ShardingStrategy
 import torch.distributed as dist
 
-from src.disttrain import (CollatorFn, Myconfig, Mydataset, init_dpmodel, my_profiler,
+from src.disttrain import (CollatorFn, Myconfig, Mydataset, init_model, my_profiler,
                            signal_benchmark,init_logger, signal_train)
 from src.disttrain.args import parse_args
-from src.disttrain.metrics import metrics
 
 def main():
     args=parse_args()
-
     #初始化路径
     #output/dp/v0
     output=Path(args.output_dir)
@@ -52,8 +48,8 @@ def main():
     data_path = Path(args.data_path)
     tokenizer = AutoTokenizer.from_pretrained(model_path)
     model_config = AutoConfig.from_pretrained(model_path)
-    model = init_dpmodel(model_path, args,device)
-    model=FSDP(model,sharding_strategy=ShardingStrategy.SHARD_GRAD_OP,device_id=device)
+    model = init_model(model_path, args,device)
+    model=FSDP(model,sharding_strategy=ShardingStrategy.FULL_SHARD,device_id=device)
 
     #数据初始化
     dataset=load_dataset('json',data_files=str(data_path),split='train')
@@ -103,16 +99,16 @@ def main():
         signal_train(args,model,optimizer,scheduler,dataloader,checkpoint,device,resume_epoch)
     elif args.mode=='benchmark':
         summary = signal_benchmark(model, optimizer, scheduler, dataloader,
-                                   benchmark / "metrics", device,
+                                   benchmark / f"metrics{rank}", device,
                                    warmup_steps=args.warmup_steps,
                                    bench_steps=args.benchmark_steps)
         if rank==0:
             print(summary)
     else:
-        my_profiler(model, optimizer, scheduler, dataloader, output / "traces", device,
+        my_profiler(model, optimizer, scheduler, dataloader, profiler / f"traces{rank}", device,
                     wait_steps=args.profile_wait, warmup_steps=args.profile_warmup,
                     active_steps=args.profile_active)
-        print(f"Profiler results: {output / 'traces'}")
+        print(f"Profiler results: {profiler / 'traces'}")
     dist.destroy_process_group()
 if __name__ == "__main__":
     main()

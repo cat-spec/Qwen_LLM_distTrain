@@ -60,7 +60,7 @@ def train_step(model, optimizer, scheduler, batch, device, *, timing=False, prof
 
 
 def signal_train(args, model, optimizer, scheduler, dataloader, checkpoint_dir, device,
-                 resume_epoch=0, metrics_file=None):
+                 resume_epoch=0, metrics_file=None,rank=None):
     """Train full epochs; latest.pt always denotes a completed epoch."""
     model.train()
     logger=logging.getLogger(__name__)
@@ -90,4 +90,5 @@ def signal_train(args, model, optimizer, scheduler, dataloader, checkpoint_dir, 
                   f"wall_s={time.perf_counter() - epoch_start:.2f}")
         if metrics_file is not None:
             metrics_file.flush()
-        save_model(model, optimizer, scheduler, checkpoint_dir / "latest.pt", epoch)
+        if rank==0:
+            save_model(model, optimizer, scheduler, checkpoint_dir / "latest.pt", epoch)
