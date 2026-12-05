@@ -1,5 +1,6 @@
 from pathlib import Path
 from transformers import AutoTokenizer,AutoConfig,AutoModelForCausalLM
+import torch.nn as nn
 model_ids="Qwen/Qwen3-0.6B-Base"
 model_id=Path(__file__).parent.parent/'src/disttrain/model'
 print(model_id)
@@ -8,11 +9,14 @@ config = AutoConfig.from_pretrained(model_id/'config.json')
 tokenizer=AutoTokenizer.from_pretrained(model_id)
 
 model = AutoModelForCausalLM.from_pretrained(model_id, device_map="auto")
-
+model.lm_head.weight = nn.Parameter(model.lm_head.weight.data.clone())
 inputs=tokenizer(['who are you','what is it'],return_tensors="pt")
-for layer in model.model.layers:
-    print(layer.__class__)
+print('============================')
+# print(model.model.embed_tokens.weight)
+print(model.model.layers[10])
 
+for name,i in model.named_parameters():
+    print(name)
 
 # output = generator(
 #     ["Python 是一门",'你是谁'],

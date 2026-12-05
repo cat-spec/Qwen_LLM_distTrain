@@ -96,7 +96,7 @@ def main():
             optimizer.load_state_dict(ckp['optimizer'])
             scheduler.load_state_dict(ckp['scheduler'])
             resume_epoch=ckp['epoch']
-        signal_train(args,model,optimizer,scheduler,dataloader,checkpoint,device,resume_epoch)
+        signal_train(args,model,optimizer,scheduler,dataloader,None,checkpoint,device,resume_epoch)
     elif args.mode=='benchmark':
         summary = signal_benchmark(model, optimizer, scheduler, dataloader,
                                    benchmark / f"metrics{rank}", device,

@@ -59,7 +59,7 @@ def train_step(model, optimizer, scheduler, batch, device, *, timing=False, prof
     return StepResult(loss.detach(), input_tokens, valid_tokens, supervised_tokens, lr, events or None)
 
 
-def signal_train(args, model, optimizer, scheduler, dataloader, checkpoint_dir, device,
+def signal_train(args, model, optimizer, scheduler, dataloader, writer, checkpoint_dir, device,
                  resume_epoch=0, metrics_file=None,rank=None):
     """Train full epochs; latest.pt always denotes a completed epoch."""
     model.train()
@@ -81,7 +81,13 @@ def signal_train(args, model, optimizer, scheduler, dataloader, checkpoint_dir, 
             epoch_loss_sum += loss * result.supervised_tokens
             epoch_supervised_tokens += result.supervised_tokens
             global_step += 1
-        if epoch % args.every_epoch == 0:
+            if writer is not None and global_step % getattr(args, "every_csv", 1) == 0:
+                writer.writerow(dict(epoch=epoch, global_step=global_step, loss=loss,
+                                     lr=result.lr, step_wall_ms=elapsed * 1000,
+                                     input_tokens=result.input_tokens, valid_tokens=result.valid_tokens,
+                                     supervised_tokens=result.supervised_tokens,
+                                     valid_tokens_per_s=result.valid_tokens / elapsed))
+        if epoch % getattr(args, "every_epoch", 1) == 0:
             print(f"epoch={epoch} token_weighted_loss="
                   f"{epoch_loss_sum / max(epoch_supervised_tokens, 1):.5f} "
                   f"wall_s={time.perf_counter() - epoch_start:.2f}")
@@ -90,5 +96,5 @@ def signal_train(args, model, optimizer, scheduler, dataloader, checkpoint_dir, 
                   f"wall_s={time.perf_counter() - epoch_start:.2f}")
         if metrics_file is not None:
             metrics_file.flush()
-        if rank==0:
+        if rank == 0 or not torch.distributed.is_initialized():
             save_model(model, optimizer, scheduler, checkpoint_dir / "latest.pt", epoch)
