@@ -57,7 +57,7 @@ def main(argv=None):
 
     model_config = AutoConfig.from_pretrained(args.model_path)
     tokenizer = AutoTokenizer.from_pretrained(args.model_path)
-    model = init_model(args.model_path, args)
+    model = init_model(args.model_path, args, device)
     raw_data = load_dataset("json", data_files=args.data_path, split="train")
     raw_data = raw_data.select(range(min(args.samples, len(raw_data))))
     if not raw_data:

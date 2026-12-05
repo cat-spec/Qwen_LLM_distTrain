@@ -5,7 +5,7 @@ from .trainer import train_step
 
 
 def my_profiler(model, optimizer, scheduler, dataloader, output_dir, device,
-                *, wait_steps=1, warmup_steps=2, active_steps=5):
+                *, wait_steps=1, warmup_steps=2, active_steps=5, step_fn=train_step):
     if min(wait_steps, warmup_steps) < 0 or active_steps < 1 or not len(dataloader):
         raise ValueError("Invalid profiler schedule or empty dataloader")
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -40,5 +40,5 @@ def my_profiler(model, optimizer, scheduler, dataloader, output_dir, device,
         for _ in range(total):
             with record_function("train/dataloader"):
                 batch = next_batch()
-            train_step(model, optimizer, scheduler, batch, device, profiling=True)
+            step_fn(model, optimizer, scheduler, batch, device, profiling=True)
             prof.step()
